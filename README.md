@@ -1,27 +1,55 @@
 # BranchCrew
 
-BranchCrew is a planned team of AI agents that takes a software ticket, works on a real Git repository, and delivers a tested change. The central question is whether choosing specialists for each ticket improves results over a single coding agent or a fixed team.
+BranchCrew runs a team of software maintenance agents against a Java project. The first working example is a shipping calculator that overcharges customers at the free-delivery threshold.
 
-**Status** — Planning. The [original project brief](projectaiagents.pdf) defines the requirements. Implementation has not started.
+The [implementation plan](PLAN.md) tracks progress against the [course brief](projectaiagents.pdf). The coordinator uses Python's standard library. The code under repair and its tests are Java. GNU Make runs the project from this directory.
 
-## How a ticket moves through BranchCrew
+## Try the first ticket
 
-| Agent | Responsibility |
+Install GNU Make, Git 2.28 or later, Python 3.10 or later, and a JDK 17 or later. Make sure `java` and `javac` are on your path. No Python packages or build plugins are needed.
+
+```sh
+make reproduce
+make demo
+make test
+```
+
+| Command | Result |
 | --- | --- |
-| Manager | Analyze the issue, choose the specialists it needs, and reassign work if an agent fails. |
-| Developer | Reproduce the problem, inspect the code, and commit a focused change. |
-| Testing | Write regression tests, run them, and report failures with enough detail to reproduce them. |
-| Integration | Detect conflicts, merge compatible branches, and run the full suite in CI. Send failures back for fixes before final validation. |
+| `make reproduce` | Run the public tests and reproduce the customer's report. An initial regression failure is expected. Stop before developing a fix. |
+| `make demo` | Try comparison edits locally until one passes the tests, then verify the merge. This offline baseline makes no model calls. |
+| `make ai` | Use Codex to generate another regression case and choose the edit. This requires a signed-in Codex CLI and uses your model quota. |
+| `make test` | Run the offline suite, including real Java builds, Git merges, rejected repairs and model failure handling. |
 
-Agents will coordinate through the Agent2Agent (A2A) protocol. Each agent that changes files will use an isolated environment and a separate Git branch. For example, a bug fix on `issue-42/developer` and its regression test on `issue-42/tests` can be checked together before integration.
+On Windows, Make uses `python`. On other platforms it uses `python3`. Override the executable with `make demo PYTHON=python3` if needed.
 
-## Milestones
+### Run with AI
 
-- [ ] Take one unseen bug report from reproduction to a validated fix on a real repository.
-- [ ] Exercise recovery with overlapping tickets, incompatible patches, regressions, dependency changes, flaky tests, ambiguous requests, agent failures, and hidden test failures.
-- [ ] Deploy the system with a dashboard showing the ticket, selected agents and their states, branches, test results, errors, conflicts, token usage, and final outcome.
-- [ ] Compare the three configurations on the same tickets under comparable compute or token budgets.
+Check `codex login status`, then run `make ai`. For a reproduced ticket, the testing role sends the ticket to Codex. The developer role sends the ticket, Java source, failure and candidate edits. The model returns numeric decisions. BranchCrew validates them and performs file operations locally. An unavailable model or rejected decision fails the run.
 
-## Evaluation
+## What gets fixed
 
-Run each ticket with **one coding agent**, **a fixed team**, and **a team selected for that ticket**. Record the share of tickets solved, public and hidden test pass rates, regressions, retries, elapsed time, token usage or estimated cost, and how often a person had to intervene.
+[Parcel ticket 1](tickets/parcel-1.json) reports a 499-cent fee on a 5,000-cent order weighing 1,200 grams. The correct fee is zero. A parcel over 5,000 grams still carries a 299-cent surcharge.
+
+1. **Manager** creates a fresh local Git repository from the [Java example](examples/parcel) and assigns testing. If the example already passes, the run stops before any model call or development.
+2. **Testing** runs the public suite and generates a Java regression test from the ticket. In AI mode the tester adds a second case covering the interaction between weight and price. It commits the test to `parcel-1/testing`.
+3. **Developer** works on `parcel-1/developer`. It changes one comparison and runs the public and regression tests before committing the Java fix.
+4. **Integration** merges both branches on `parcel-1/integration` and runs the public, regression and [held-out tests](evaluation/parcel/HeldOutTest.java). Only a passing merge advances the run's `main` branch.
+
+The checked-in example stays buggy so that every run starts from the same code. The held-out tests are visible in this project for review but excluded from the agents' repositories and prompts.
+
+## Inspect a run
+
+The terminal prints the exact path under `.branchcrew/runs/`. Each run has its own Git repository, branches and worktrees. Successful repairs include the following files.
+
+| Path within the run | Contents |
+| --- | --- |
+| `repo/` | Fixed Java checkout. Run `git log --graph --oneline --all` here to see the merge history. |
+| `fix.patch` | Source change and regression test, relative to the original Java checkout. |
+| `report.json` | Ticket, mode, selected agents, branches, checks, errors, elapsed time, attempts, commits and reported token usage. |
+
+To try another case for the same calculator, copy the ticket JSON, change the description and example, and run `python -m branchcrew demo --ticket path/to/ticket.json`.
+
+## Current scope
+
+This prototype supports the trusted Parcel example and changes the inclusivity of a single comparison. The manager and integration steps are deterministic. Local Git worktrees separate file changes and share the host operating system. The Java code runs on that host. Container isolation, general patches for unseen issues, A2A communication, a dashboard and comparative experiments are [planned](PLAN.md#next-milestones).

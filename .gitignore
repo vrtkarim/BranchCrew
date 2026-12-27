@@ -1,0 +1,7 @@
+/.branchcrew/
+__pycache__/
+*.py[cod]
+*.class
+.env
+.idea/
+.vscode/

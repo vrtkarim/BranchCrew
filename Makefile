@@ -1,0 +1,18 @@
+ifeq ($(OS),Windows_NT)
+PYTHON ?= python
+else
+PYTHON ?= python3
+endif
+
+.PHONY: help test demo reproduce ai
+help:
+	@echo make reproduce  - show the Java bug without changing the example
+	@echo make demo       - repair the bug offline using test-guided search
+	@echo make ai         - repair with model-assisted testing and development
+	@echo make test       - run the offline test suite
+
+reproduce demo ai:
+	$(PYTHON) -m branchcrew $@
+
+test:
+	$(PYTHON) -m unittest discover -s tests -b -v

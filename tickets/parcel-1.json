@@ -1,0 +1,6 @@
+{
+  "id": "parcel-1",
+  "title": "Free delivery is missing at the minimum qualifying subtotal",
+  "description": "Checkout charged 499 cents to ship a 1200 g parcel on a 5000-cent order. Standard delivery costs 499 cents below 5000 cents and is free from 5000 cents inclusive. A separate 299-cent surcharge still applies for parcels over 5000 grams.",
+  "example": {"subtotalCents": 5000, "weightGrams": 1200, "expectedCents": 0}
+}
