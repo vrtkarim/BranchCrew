@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .parcel import EXAMPLE, HELD_OUT, PUBLIC, SOURCE
+from .parcel import EXAMPLE, HELD_OUT, PUBLIC, SOURCE, Edit
 from .runner import JAVA_NAME
 
 REGRESSION = Path("test/RegressionTest.java")
@@ -44,6 +44,25 @@ class Project:
 
 
 PARCEL = Project(EXAMPLE, (SOURCE,), (PUBLIC,), HELD_OUT)
+
+
+def source_edit(files, patch):
+    """Resolve a single replacement against the exact source sent to the model."""
+    if not isinstance(patch, dict) or set(patch) != {"path", "before", "after"} or any(
+        not isinstance(value, str) or "\x00" in value for value in patch.values()
+    ):
+        raise ValueError("Expected a path and two source snippets")
+    name, before, after = patch["path"], patch["before"], patch["after"]
+    if name not in files or not name.startswith("src/"):
+        raise ValueError("The model must select an existing source file")
+    original = files[name]
+    if not before.strip() or original.count(before) != 1 or before == after:
+        raise ValueError("A patch must change one unique source snippet")
+    updated = original.replace(before, after, 1)
+    if len(updated.encode("utf-8")) > 128 * 1024:
+        raise ValueError("The replacement exceeds the source file size limit")
+    line = original.count("\n", 0, original.index(before)) + 1
+    return Path(name), Edit(f"Replace source at line {line}", updated)
 
 
 def java_regression(example):

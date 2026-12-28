@@ -9,7 +9,7 @@ from .project import PARCEL, Project, java_regression
 from .workflow import Workflow
 
 
-def read_ticket(path, project=PARCEL):
+def read_ticket(path, project=PARCEL, mode="demo"):
     ticket = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(ticket, dict) or any(
         not isinstance(ticket.get(field), str) or not ticket[field].strip()
@@ -22,7 +22,7 @@ def read_ticket(path, project=PARCEL):
         raise ValueError("Use ticket kind bug or coverage")
     if project is PARCEL:
         Case.parse(ticket.get("example"))
-    else:
+    elif mode != "ai" or "example" in ticket:
         java_regression(ticket.get("example"))
     return ticket
 
@@ -40,7 +40,7 @@ def main():
         parser.error("Provide --project and --held-out together")
     try:
         project = Project.load(args.project, args.held_out) if args.project else PARCEL
-        ticket = read_ticket(args.ticket, project)
+        ticket = read_ticket(args.ticket, project, args.mode)
         workflow = Workflow(ticket, args.mode, args.runs_dir, args.runner, project)
     except (OSError, ValueError) as error:
         parser.error(str(error))

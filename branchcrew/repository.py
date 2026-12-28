@@ -5,19 +5,19 @@ import shutil
 import subprocess
 
 
-def git(repo, *args):
+def git(repo, *args, raw=False):
     # A command invoked from a Git hook must not inherit its index or working tree.
     env = os.environ.copy()
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
         env.pop(key, None)
     result = subprocess.run(
-        ["git", *args], cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8",
-        errors="replace", timeout=30,
+        ["git", *args], cwd=repo, env=env, capture_output=True, timeout=30,
     )
     if result.returncode:
-        raise RuntimeError(f"git {args[0]}: {result.stderr.strip() or result.stdout.strip()}")
-    return result.stdout
+        detail = (result.stderr.strip() or result.stdout.strip()).decode("utf-8", "replace")
+        raise RuntimeError(f"git {args[0]}: {detail}")
+    return result.stdout if raw else result.stdout.decode("utf-8", "replace")
 
 
 def seed(repo, project):

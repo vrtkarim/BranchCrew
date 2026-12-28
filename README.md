@@ -21,6 +21,7 @@ make test
 | `make isolated` | Run the same search with the Java compiler and tests inside Docker. |
 | `make coverage` | Add a regression test for shift duration in Docker. The manager skips development. |
 | `make ai` | Use Codex to generate another regression case and choose the edit. This requires a signed-in Codex CLI and uses your model quota. |
+| `make overnight` | Use Codex and Docker to generate a test and repair an overnight shift from a written bug report. This uses your model quota. |
 | `make test` | Run the offline suite, including real Java builds, Git merges, rejected repairs and model failure handling. |
 
 On Windows, Make uses `python`. On other platforms it uses `python3`. Override the executable with `make demo PYTHON=python3` if needed.
@@ -37,7 +38,7 @@ python -m branchcrew reproduce --runner docker
 
 Each suite gets a new non-root container with one CPU, 512 MiB of memory, a read-only root filesystem, temporary build storage and no external network. The coordinator sends Java inputs over stdin. It keeps Git, the model client, credentials and repository history outside the container. Docker failures stop the run. The default local runner is for the trusted Parcel demo only.
 
-Set `BRANCHCREW_TEST_DOCKER=1` when running `make test` to include the live isolation check.
+Set `BRANCHCREW_TEST_DOCKER=1` when running `make test` to include live isolation, coverage and repair checks. These tests use scripted model responses and require no account. On Windows with a Docker engine inside Ubuntu, run `wsl -d Ubuntu --exec env BRANCHCREW_TEST_DOCKER=1 make test` from the project directory.
 
 ### Try a different Java project
 
@@ -55,7 +56,15 @@ To use another snapshot, supply `--project` and `--held-out` together. Docker is
 
 ### Run with AI
 
-Check `codex login status`, then run `make ai`. For a reproduced ticket, the testing role sends the ticket to Codex. The developer role sends the ticket, Java source, failure and candidate edits. The model returns numeric decisions. BranchCrew validates them and performs file operations locally. An unavailable model or rejected decision fails the run.
+Check `codex login status` first. The Parcel demo (`make ai`) asks for a second regression case and a numeric choice from the comparison edits. To try a repair outside that search space, run the [overnight shift ticket](tickets/shifts-overnight.json) with `make overnight` or the equivalent command below.
+
+```sh
+python -m branchcrew ai --project examples/shifts --ticket tickets/shifts-overnight.json --held-out evaluation/shifts/OvernightTest.java
+```
+
+The report describes a shift from 22:00 to 06:00 that records zero minutes instead of 480. In AI mode, a custom ticket can omit `example`. The testing agent then derives an integer method call and an expected result from the description and Java files. If the failure reproduces, the developer can replace one unique snippet in an existing source file. Each proposal starts from the original snapshot. A compiler error or failed test goes back to the developer for up to two retries.
+
+AI mode sends the ticket, source, public tests, regression and relevant failure details to Codex. Use projects you can share with the model. Held-out tests stay out of the prompts. The coordinator rejects invalid file selections or ambiguous replacements and stops if the model is unavailable. Review generated code before using it outside Docker.
 
 ## What gets fixed
 
@@ -75,11 +84,11 @@ The terminal prints the exact path under `.branchcrew/runs/`. Each run has its o
 | Path within the run | Contents |
 | --- | --- |
 | `repo/` | Fixed Java checkout. Run `git log --graph --oneline --all` here to see the merge history. |
-| `fix.patch` | Source change and regression test, relative to the original Java checkout. |
-| `report.json` | Ticket, mode, selected agents, branches, checks, errors, elapsed time, attempts, commits and reported token usage. |
+| `fix.patch` | Merged changes relative to the original snapshot. A coverage ticket includes only the new test. |
+| `report.json` | Ticket, mode, runner, selected agents, branches, checks, errors, elapsed time, attempts, retries, rejections, commits and reported token usage. |
 
 To try another case for the same calculator, copy the ticket JSON, change the description and example, and run `python -m branchcrew demo --ticket path/to/ticket.json`.
 
 ## Current scope
 
-The offline repair search changes the inclusivity of a single comparison. The manager and integration steps are deterministic. Local Git worktrees separate file changes. General patches for unseen issues, A2A communication, a dashboard and comparative experiments are [planned](PLAN.md#next-milestones).
+Offline search tries up to 12 comparison edits. Model-generated patches are limited to one source file per attempt on imported projects. The manager and integration steps are deterministic. Local Git worktrees separate file changes. A2A communication, a dashboard and comparative experiments are [planned](PLAN.md#next-milestones).

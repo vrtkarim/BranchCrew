@@ -17,11 +17,23 @@ Keep the faulty Java project under `examples/parcel`. Each run starts a new loca
 | 5 | Merge both branches into an integration branch and run independent checks. | Only a fully passing merge advances the run's main branch. Keep the Git history, patch and run report. |
 | 6 | Exercise the workflow with a model and with a repeatable offline baseline. | In AI mode the model proposes cases and chooses among source-derived comparison edits. In offline mode use the ticket example and test candidates until one passes. Record which mode ran. |
 
-The first repair space is deliberately narrow. The model can select data and comparison changes, never shell commands or arbitrary executable code. Local Git worktrees separate edits but share the host. Use only the trusted example until sandboxing is in place.
+The local Parcel runner accepts numeric decisions and comparison edits. Keep local execution limited to this trusted example.
+
+## Second milestone — isolated builds and new tickets
+
+**Working for small Java snapshots.** The coordinator imports source and public tests into a new Git repository. For imported projects, every build and test runs inside a disposable, resource-limited Linux container without host mounts or external networking. The coordinator, Git operations and Codex client remain on the host.
+
+| Scenario | What has been verified |
+| --- | --- |
+| Parcel in Docker | The offline search reproduces the wrong charge and integrates a fix that passes the three suites. |
+| Shift coverage | The manager selects testing and integration. Only a new test reaches the run's main branch. A contradictory expectation requires review. |
+| Overnight shift | A scripted model supplies a regression case and source replacements. Docker rejects a compile error and a regression before the third proposal passes. A live model run on this ticket remains to be evaluated. |
+
+Imported projects use a flat Java 17 layout and static integer methods for regression examples. A proposal can change one unique snippet in one production file. Test and compiler feedback can trigger two retries. See the [run instructions](README.md#try-a-different-java-project).
 
 ## Next milestones
 
-1. **Unseen tickets and isolation.** Run each code-changing agent in a disposable container with limited resources, no credentials and restricted networking. Then accept general patches, new repositories and issue types. Add a second ticket that requires a different set of specialists.
+1. **Broader projects and isolation.** Evaluate live model repairs on unseen projects. Extend isolation to whole agent processes and support package layouts, dependencies, richer tests and multi-file changes.
 2. **Coordination.** Expose roles through A2A. Route Git, build and log operations through narrowly scoped tools. Persist task state and support bounded retries, reassignment and requests for clarification.
 3. **Resilience.** Exercise conflicting branches, parallel tickets, regressions, dependency changes, flaky tests, ambiguous tickets, failed agents and held-out test failures. Preserve the last passing revision and record what needs human review.
 4. **Deployment.** Package the services and CI runner with Docker Compose. Show the current ticket, agent state, branches, tests, conflicts, errors, usage and outcome on a live dashboard.

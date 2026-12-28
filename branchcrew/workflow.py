@@ -4,13 +4,14 @@ import json
 import subprocess
 import tempfile
 import time
+from itertools import islice
 from pathlib import Path
 
 from . import repository
 from .model import Codex
 from .parcel import Case, comparison_edits, regression_source
-from .project import PARCEL, REGRESSION, java_regression
-from .runner import java_checks
+from .project import PARCEL, REGRESSION, java_regression, source_edit
+from .runner import BuildError, java_checks
 
 
 class Workflow:
@@ -20,8 +21,6 @@ class Workflow:
         self.runner = runner or ("local" if project is PARCEL else "docker")
         if project is not PARCEL and self.runner != "docker":
             raise ValueError("External projects require the Docker runner")
-        if project is not PARCEL and mode == "ai":
-            raise ValueError("External projects currently support demo and reproduce")
         runs.mkdir(parents=True, exist_ok=True)
         self.directory = Path(tempfile.mkdtemp(prefix=ticket["id"] + "-", dir=runs)).resolve()
         self.repo = self.directory / "repo"
@@ -30,7 +29,7 @@ class Workflow:
         self.model = Codex() if mode == "ai" else None
         self.report = {
             "ticket": ticket, "mode": mode, "runner": self.runner, "agents": {}, "branches": {},
-            "checks": [], "attempts": 0, "status": "running",
+            "checks": [], "attempts": 0, "retries": 0, "rejections": [], "status": "running",
             "token_usage": self.model.usage if self.model else {},
         }
 
@@ -48,6 +47,10 @@ class Workflow:
         return java_checks(self.runner, sources, suites, phase,
                            self.report["checks"], proposal)
 
+    def model_files(self, directory):
+        return {path.as_posix(): (directory / path).read_text(encoding="utf-8")
+                for path in self.project.sources + self.project.public}
+
     def test(self):
         directory = self.start_agent("testing")
         if self.check(directory, "baseline"):
@@ -57,7 +60,12 @@ class Workflow:
             cases = [Case.parse(self.ticket["example"])]
             content = regression_source(cases)
         else:
-            content = java_regression(self.ticket["example"])
+            if "example" in self.ticket:
+                example = self.ticket["example"]
+            else:
+                example = self.model.java_case(self.ticket, self.model_files(directory))
+                self.report["generated_case"] = example
+            content = java_regression(example)
         failure = self.check(directory, "reproduction", [regression], {regression: content})
         if failure:
             if self.report["checks"][-1]["suite"] != regression.stem:
@@ -67,7 +75,7 @@ class Workflow:
                 self.report["needs_review"] = True
                 raise RuntimeError("Coverage request contradicts current behavior: " + failure)
             print("  " + failure.splitlines()[0], flush=True)
-            if self.model:
+            if self.model and self.project is PARCEL:
                 print("  Requesting an additional regression case from Codex", flush=True)
                 cases.append(self.model.test_case(self.ticket))
                 content = regression_source(cases)
@@ -77,7 +85,16 @@ class Workflow:
         self.report["agents"]["testing"] = "completed"
         return regression if failure or self.coverage else None
 
-    def candidates(self, directory):
+    def candidates(self, directory, regression):
+        if self.model and self.project is not PARCEL:
+            files = self.model_files(directory)
+            files[REGRESSION.as_posix()] = regression.read_text(encoding="utf-8")
+            previous = None
+            for _ in range(3):
+                patch = self.model.java_patch(self.ticket, files, self.report["failure"], previous)
+                yield source_edit(files, patch)
+                previous = {"patch": patch, "error": self.report["rejections"][-1]["error"]}
+            return
         for path in self.project.sources:
             original = (directory / path).read_text(encoding="utf-8")
             if self.model:
@@ -89,18 +106,29 @@ class Workflow:
 
     def develop(self, regression):
         directory = self.start_agent("developer")
-        for path, edit in self.candidates(directory):
+        for path, edit in islice(self.candidates(directory, regression), 12):
             source = directory / path
             self.report["attempts"] += 1
+            self.report["retries"] = self.report["attempts"] - 1
             print(f"  Trying {edit.description}", flush=True)
-            proposal = {source: edit.source.encode("utf-8")}
+            data = edit.source.replace("\r\n", "\n").encode("utf-8")
+            if b"\r\n" in source.read_bytes():
+                data = data.replace(b"\n", b"\r\n")
             phase = f"attempt-{self.report['attempts']}"
-            if not self.check(directory, phase, [regression], proposal):
-                source.write_bytes(proposal[source])
-                repository.commit(directory, path, "Fix the reproduced regression")
-                self.report["edit"] = f"{path.as_posix()} / {edit.description}"
-                self.report["agents"]["developer"] = "completed"
-                return
+            try:
+                failure = self.check(directory, phase, [regression], {source: data})
+            except BuildError as error:
+                failure = str(error)
+            if failure:
+                self.report["rejections"].append({"phase": phase, "file": path.as_posix(),
+                                                   "error": failure})
+                continue
+            source.write_bytes(data)
+            repository.commit(directory, path, "Fix the reproduced regression")
+            self.report["edit"] = f"{path.as_posix()} / {edit.description}"
+            self.report["agents"]["developer"] = "completed"
+            return
+        self.report["needs_review"] = True
         raise RuntimeError("The attempted edits failed the public or regression tests")
 
     def integrate(self):
@@ -113,10 +141,11 @@ class Workflow:
         failure = self.check(directory, "validation", suites)
         if failure:
             raise RuntimeError("Integration rejected: " + failure)
-        patch = repository.git(directory, "diff", self.report["base_commit"], "HEAD")
+        patch = repository.git(directory, "diff", "--no-ext-diff", "--no-textconv",
+                               self.report["base_commit"], "HEAD", raw=True)
         repository.git(self.repo, "merge", "--ff-only", branches["integration"])
         self.report["final_commit"] = repository.git(self.repo, "rev-parse", "HEAD").strip()
-        (self.directory / "fix.patch").write_text(patch, encoding="utf-8", newline="\n")
+        (self.directory / "fix.patch").write_bytes(patch)
         self.report["agents"]["integration"] = "completed"
 
     def run(self):

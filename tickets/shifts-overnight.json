@@ -1,0 +1,6 @@
+{
+  "id": "shifts-overnight",
+  "kind": "bug",
+  "title": "An overnight shift is recorded as zero minutes",
+  "description": "A shift from 22:00 to 06:00 the next morning should count as 480 minutes. Inputs are minutes since midnight in the range 0 to 1439 inclusive. If the end is earlier than the start, the shift crosses midnight exactly once. Equal times still mean zero duration. Preserve invalid input checks."
+}
