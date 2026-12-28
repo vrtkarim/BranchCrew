@@ -28,6 +28,7 @@ The local Parcel runner accepts numeric decisions and comparison edits. Keep loc
 | Parcel in Docker | The offline search reproduces the wrong charge and integrates a fix that passes the three suites. |
 | Shift coverage | The manager selects testing and integration. Only a new test reaches the run's main branch. A contradictory expectation requires review. |
 | Overnight shift | A scripted model supplies a regression case and source replacements. Docker rejects a compile error and a regression before the third proposal passes. A live model run on this ticket remains to be evaluated. |
+| Conflicting edits | Two branches change the same line in the shift calculator. Integration records the conflicting branch and path, aborts the merge and flags the ticket for review. |
 
 Imported projects use a flat Java 17 layout and static integer methods for regression examples. A proposal can change one unique snippet in one production file. Test and compiler feedback can trigger two retries. See the [run instructions](README.md#try-a-different-java-project).
 
@@ -35,6 +36,6 @@ Imported projects use a flat Java 17 layout and static integer methods for regre
 
 1. **Broader projects and isolation.** Evaluate live model repairs on unseen projects. Extend isolation to whole agent processes and support package layouts, dependencies, richer tests and multi-file changes.
 2. **Coordination.** Expose roles through A2A. Route Git, build and log operations through narrowly scoped tools. Persist task state and support bounded retries, reassignment and requests for clarification.
-3. **Resilience.** Exercise conflicting branches, parallel tickets, regressions, dependency changes, flaky tests, ambiguous tickets, failed agents and held-out test failures. Preserve the last passing revision and record what needs human review.
+3. **Resilience.** Extend the conflict, regression, model failure and held-out rejection tests to parallel tickets, dependency changes, flaky tests and ambiguous requests. Preserve the last passing revision and record what needs human review.
 4. **Deployment.** Package the services and CI runner with Docker Compose. Show the current ticket, agent state, branches, tests, conflicts, errors, usage and outcome on a live dashboard.
 5. **Evaluation.** Run a single coding agent, a fixed team and a dynamically selected team on identical snapshots and unseen tickets with comparable token budgets. Measure solve rate, public and held-out pass rates, regressions, retries, time, tokens or cost, and human intervention. Report the offline search separately.

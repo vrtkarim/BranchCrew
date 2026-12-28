@@ -30,6 +30,7 @@ class Workflow:
         self.report = {
             "ticket": ticket, "mode": mode, "runner": self.runner, "agents": {}, "branches": {},
             "checks": [], "attempts": 0, "retries": 0, "rejections": [], "status": "running",
+            "conflicts": [], "needs_review": False,
             "token_usage": self.model.usage if self.model else {},
         }
 
@@ -131,15 +132,29 @@ class Workflow:
         self.report["needs_review"] = True
         raise RuntimeError("The attempted edits failed the public or regression tests")
 
+    def merge_branch(self, directory, branch):
+        try:
+            repository.git(directory, "merge", "--no-ff", "--no-edit", branch)
+        except RuntimeError as error:
+            unmerged = repository.git(directory, "diff", "--name-only", "--diff-filter=U", "-z")
+            if not unmerged:
+                raise
+            paths = unmerged.rstrip("\0").split("\0")
+            self.report["conflicts"].append({"branch": branch, "paths": paths})
+            self.report["needs_review"] = True
+            repository.git(directory, "merge", "--abort")
+            raise RuntimeError(f"Merge conflict on {branch}: {', '.join(paths)}") from error
+
     def integrate(self):
         directory = self.start_agent("integration")
         branches = self.report["branches"]
         for role in ("testing", "developer"):
             if role in branches:
-                repository.git(directory, "merge", "--no-ff", "--no-edit", branches[role])
+                self.merge_branch(directory, branches[role])
         suites = [directory / REGRESSION, self.project.held_out]
         failure = self.check(directory, "validation", suites)
         if failure:
+            self.report["needs_review"] = True
             raise RuntimeError("Integration rejected: " + failure)
         patch = repository.git(directory, "diff", "--no-ext-diff", "--no-textconv",
                                self.report["base_commit"], "HEAD", raw=True)

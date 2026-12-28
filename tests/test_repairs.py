@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from branchcrew.__main__ import read_ticket
 from branchcrew.project import Project, REGRESSION, source_edit
-from branchcrew.repository import git
+from branchcrew.repository import commit, git
 from branchcrew.runner import BuildError
 from branchcrew.workflow import Workflow
 
@@ -99,4 +99,32 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertNotIn("integration", report["agents"])
         self.assertEqual(git(workflow.repo, "rev-parse", "main").strip(), report["base_commit"])
+        self.assertFalse((workflow.directory / "fix.patch").exists())
+
+    def test_conflicting_branch_is_reported_and_merge_is_aborted(self):
+        workflow = self.workflow
+        develop = workflow.develop
+
+        def introduce_overlap(regression):
+            # Simulate a second specialist changing the same line on the testing branch.
+            checkout = regression.parent.parent
+            source = checkout / SOURCE
+            code = source.read_text(encoding="utf-8")
+            source.write_text(code.replace(FIX["before"], "end - start"), encoding="utf-8")
+            commit(checkout, SOURCE, "Concurrent change to duration")
+            develop(regression)
+
+        with patch.object(workflow, "develop", side_effect=introduce_overlap), \
+             patch.object(workflow.model, "ask", side_effect=[CASE, FIX]), \
+             patch("branchcrew.runner.docker_check", side_effect=[None, None, "failed", None, None]):
+            report = workflow.run()
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["agents"]["integration"], "failed")
+        self.assertTrue(report["needs_review"])
+        self.assertEqual(report["conflicts"], [
+            {"branch": "shifts-overnight/developer", "paths": [SOURCE]},
+        ])
+        self.assertEqual(git(workflow.repo, "rev-parse", "main").strip(), report["base_commit"])
+        self.assertEqual(git(workflow.directory / "integration", "status", "--porcelain"), "")
+        self.assertFalse(any(c["phase"] == "validation" for c in report["checks"]))
         self.assertFalse((workflow.directory / "fix.patch").exists())

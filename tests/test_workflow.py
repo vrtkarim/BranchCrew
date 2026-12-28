@@ -99,6 +99,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertTrue(any(row["suite"] == "HeldOutTest" and not row["passed"]
                             for row in report["checks"]))
+        self.assertTrue(report["needs_review"])
+        self.assertEqual(report["conflicts"], [])
         self.assertEqual(git(self.repo, "rev-parse", "main"), report["base_commit"])
         self.assertFalse((self.run_dir / "fix.patch").exists())
 

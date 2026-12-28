@@ -77,6 +77,8 @@ AI mode sends the ticket, source, public tests, regression and relevant failure 
 
 The checked-in example stays buggy so that every run starts from the same code. The held-out tests are visible in this project for review but excluded from the agents' repositories and prompts.
 
+If branches conflict, integration aborts the conflicting merge and records the incoming branch and affected paths in `report.json`. A conflict or failed validation sets `needs_review` and leaves the run's `main` at its original commit. Both specialist branches remain available for inspection.
+
 ## Inspect a run
 
 The terminal prints the exact path under `.branchcrew/runs/`. Each run has its own Git repository, branches and worktrees. Successful repairs include the following files.
