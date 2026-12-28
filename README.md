@@ -41,6 +41,12 @@ The manager uses deterministic rules. Set `kind` to `bug`, `coverage` or `verify
 
 Each run updates `report.json` as it progresses. The `decisions` list explains each assignment and the final outcome.
 
+### How agents communicate
+
+The manager uses a synchronous subset of [A2A 1.0 over JSON-RPC](https://a2a-protocol.org/latest/specification/#9-json-rpc-protocol-binding). Each selected specialist starts an HTTP endpoint on a temporary loopback port. The manager fetches `/.well-known/agent-card.json`, checks the skill and interface, and sends an authenticated `SendMessage` request with the ticket ID, base revision, branch map and preceding result. The next decision depends on the returned message.
+
+Specialists run as local threads and share the coordinator's Git and test services. Each endpoint accepts one assignment for its run and closes after responding. The report's `messages` list contains IDs, timings and outcomes. Credentials stay in memory. The implementation does not provide remote deployment, streaming, push notifications or asynchronous task management.
+
 ### Isolate Java execution
 
 Use Docker with Linux containers. Pull the image once on the same engine that runs BranchCrew. The runner uses the image's JDK directly and downloads no build dependencies.
@@ -108,4 +114,4 @@ To try another case for the same calculator, copy the ticket JSON, change the de
 
 ## Current scope
 
-Offline search tries up to 12 comparison edits. Model-generated patches are limited to one source file per attempt on imported projects. The manager and integration steps are deterministic. Local Git worktrees separate file changes. A2A communication, a dashboard and comparative experiments are [planned](PLAN.md#next-milestones).
+Offline search tries up to 12 comparison edits. Model-generated patches are limited to one source file per attempt on imported projects. The manager and integration steps are deterministic. Local Git worktrees separate file changes. See the [implementation plan](PLAN.md#next-milestones) for remaining work.

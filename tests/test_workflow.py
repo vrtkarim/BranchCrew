@@ -56,6 +56,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(report["review"]["passed"])
         self.assertEqual([d["role"] for d in report["decisions"]],
                          ["testing", "developer", "reviewer", "integration", None])
+        self.assertEqual([m["outcome"] for m in report["messages"]],
+                         ["reproduced", "repaired", "approved", "integrated"])
+        self.assertTrue(all(m["response_id"] for m in report["messages"]))
         self.assertEqual(seed.read_bytes(), original)
         base = report["base_commit"]
         for role, changed in (("testing", REGRESSION), ("developer", SOURCE)):

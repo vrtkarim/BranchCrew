@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 
-from . import repository
+from . import a2a, repository
 from .manager import decide, intent
 from .model import Codex
 from .parcel import Case, comparison_edits, regression_source
@@ -34,6 +34,7 @@ class Workflow:
         self.report = {
             "ticket": ticket, "mode": mode, "runner": self.runner, "agents": {}, "branches": {},
             "kind": self.kind, "decisions": [], "run_id": self.directory.name,
+            "messages": [],
             "checks": [], "attempts": 0, "retries": 0, "rejections": [], "status": "running",
             "conflicts": [], "needs_review": False,
             "token_usage": self.model.usage if self.model else {},
@@ -48,7 +49,6 @@ class Workflow:
     def start_agent(self, role):
         branch = f"{self.ticket['id']}/{role}"
         print(f"{role.title()} -> {branch}", flush=True)
-        self.report["agents"][role] = "running"
         directory = repository.worktree(self.repo, branch, role)
         self.report["branches"][role] = branch
         self.publish()
@@ -99,8 +99,8 @@ class Workflow:
         if (failure and self.kind != "verify") or self.coverage:
             regression.write_bytes(content)
             repository.commit(directory, REGRESSION, "Add the ticket's regression test")
-        self.report["agents"]["testing"] = "completed"
-        return {"outcome": "reproduced" if failure else "passed"}
+        return {"outcome": "reproduced" if failure else "passed",
+                "branch": self.report["branches"]["testing"], "failure": failure}
 
     def candidates(self, directory, regression):
         if self.model and self.project is not PARCEL:
@@ -143,9 +143,8 @@ class Workflow:
             source.write_bytes(data)
             repository.commit(directory, path, "Fix the reproduced regression")
             self.report["edit"] = f"{path.as_posix()} / {edit.description}"
-            self.report["agents"]["developer"] = "completed"
             return {"outcome": "repaired", "retries": self.report["retries"],
-                    "source": path.as_posix()}
+                    "source": path.as_posix(), "branch": self.report["branches"]["developer"]}
         self.report["needs_review"] = True
         raise RuntimeError("The attempted edits failed the public or regression tests")
 
@@ -189,19 +188,50 @@ class Workflow:
         repository.git(self.repo, "merge", "--ff-only", branches["integration"])
         self.report["final_commit"] = repository.git(self.repo, "rev-parse", "HEAD").strip()
         (self.directory / "fix.patch").write_bytes(patch)
-        self.report["agents"]["integration"] = "completed"
         return {"outcome": "integrated", "commit": self.report["final_commit"]}
 
-    def execute(self, role, previous):
+    def execute(self, assignment):
+        role, previous = assignment["skill"], assignment["previous"]
+        if (assignment["ticketId"] != self.ticket["id"]
+                or assignment["baseCommit"] != self.report["base_commit"]):
+            raise ValueError("Assignment is for another ticket or revision")
         if role == "testing":
             return self.test()
         if role == "developer":
+            if previous["branch"] != self.report["branches"]["testing"] or not previous["failure"]:
+                raise ValueError("Missing reproduction evidence")
+            self.report["failure"] = previous["failure"]
             return self.develop(self.directory / "testing" / REGRESSION)
         if role == "reviewer":
+            if previous["branch"] != self.report["branches"]["developer"]:
+                raise ValueError("Review requested for the wrong branch")
             return self.review(previous["source"])
         if role == "integration":
+            if assignment["branches"] != self.report["branches"]:
+                raise ValueError("Integration assignment has stale branches")
             return self.integrate()
         raise ValueError(f"Unknown specialist: {role}")
+
+    def assign(self, decision, previous):
+        role, context = decision.role, self.report["run_id"]
+        request = a2a.message("ROLE_USER", context, {
+            "skill": role, "ticketId": self.ticket["id"], "baseCommit": self.report["base_commit"],
+            "branches": self.report["branches"], "previous": previous,
+        })
+        entry = {"role": role, "request_id": request["messageId"],
+                 "sent_at": round(time.monotonic() - self.started, 3), "status": "running"}
+        self.report["messages"].append(entry)
+        self.publish()
+        try:
+            with a2a.specialist(role, context, self.execute) as peer:
+                response_id, result = a2a.exchange(peer, request)
+            entry.update(response_id=response_id, outcome=result["outcome"], status="completed")
+            return result
+        except (OSError, RuntimeError, ValueError):
+            entry["status"] = "failed"
+            raise
+        finally:
+            entry["duration"] = round(time.monotonic() - self.started - entry["sent_at"], 3)
 
     def run(self):
         self.started = time.monotonic()
@@ -225,7 +255,7 @@ class Workflow:
                 self.publish()
                 if previous is None:
                     self.report["base_commit"] = repository.seed(self.repo, self.project)
-                previous = self.execute(role, previous)
+                previous = self.assign(decision, previous)
                 agents[role] = "completed"
             agents["manager"] = "completed"
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
