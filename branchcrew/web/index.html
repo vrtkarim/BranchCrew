@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BranchCrew · Run dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 8v16m0-6c0-6 12 0 12-9"/><circle cx="10" cy="8" r="3"/><circle cx="22" cy="8" r="3"/><circle cx="10" cy="24" r="3"/></svg>BranchCrew</div>
+    <span class="crumb">Run dashboard</span>
+    <span id="connection" role="status">Connecting</span>
+    <button class="primary" id="new"><b>+</b> New ticket</button>
+  </header>
+  <div class="layout">
+    <aside>
+      <div class="between"><h2>Run history</h2><span class="number" id="count"></span></div>
+      <input type="search" id="search" placeholder="Search tickets…" aria-label="Search tickets">
+      <nav id="runs" aria-label="Run history"></nav>
+    </aside>
+    <main id="main">
+      <div id="empty">Loading runs…</div>
+      <div id="detail" hidden>
+        <div class="meta" id="meta"></div>
+        <h1 id="title"></h1>
+        <p id="description"></p>
+        <section id="notice" hidden></section>
+        <section id="metrics" class="card"></section>
+        <section id="team" class="card">
+          <div class="between"><h2>Agent workflow</h2><span class="muted" id="phase"></span></div>
+          <div id="flow"></div>
+        </section>
+        <div class="panels">
+          <section class="card results">
+            <div class="tabs" aria-label="Run details">
+              <button data-tab="checks" aria-pressed="true">Checks</button>
+              <button data-tab="messages">A2A messages</button>
+              <button data-tab="branches">Branches</button>
+              <button data-tab="patch">Patch</button>
+            </div>
+            <div id="data"></div>
+          </section>
+          <section class="card decisions">
+            <h2>Manager decisions</h2>
+            <ol id="decisions"></ol>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="ticket">
+      <div class="between"><h2 id="dialog-title">New ticket</h2><button id="close" aria-label="Close" type="button">×</button></div>
+      <p class="muted">Run an offline workflow in a fresh Git repository. No model calls.</p>
+      <div class="fields">
+        <label>Project<select name="project"><option value="parcel">Parcel · local JDK</option><option value="shifts">Shifts · Docker</option></select></label>
+        <label>Intent<select name="kind"><option value="auto">Auto-select</option><option value="bug">Repair bug</option><option value="verify">Verify only</option><option value="coverage">Add coverage</option></select></label>
+      </div>
+      <label>Ticket ID<input name="id" pattern="[a-z0-9][a-z0-9\-]{0,47}" maxlength="48" required></label>
+      <label>Title<input name="title" maxlength="150" required></label>
+      <label>Description<textarea name="description" rows="3" maxlength="2000" required></textarea></label>
+      <div class="fields" id="example"></div>
+      <p class="warning" role="alert" id="error"></p>
+      <button class="primary" id="submit">Start run</button>
+    </form>
+  </dialog>
+</body>
+</html>

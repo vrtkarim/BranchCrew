@@ -18,6 +18,7 @@ make test
 | --- | --- |
 | `make reproduce` | Run the public tests and reproduce the customer's report. An initial regression failure is expected. Stop before developing a fix. |
 | `make demo` | Try comparison edits locally until one passes the tests, then verify the merge. This offline baseline makes no model calls. |
+| `make dashboard` | Start the local web dashboard for submitting tickets and inspecting live or completed runs. |
 | `make isolated` | Run the same search with the Java compiler and tests inside Docker. |
 | `make coverage` | Add a regression test for shift duration in Docker. The manager skips development. |
 | `make ai` | Use Codex to generate another regression case and choose the edit. This requires a signed-in Codex CLI and uses your model quota. |
@@ -25,6 +26,14 @@ make test
 | `make test` | Run the offline suite, including real Java builds, Git merges, rejected repairs and model failure handling. |
 
 On Windows, Make uses `python`. On other platforms it uses `python3`. Override the executable with `make demo PYTHON=python3` if needed.
+
+## Run dashboard
+
+Run `make dashboard` and open [BranchCrew on port 8765](http://127.0.0.1:8765). Choose **New ticket** and start the prefilled Parcel example to watch the manager assign work. The Shifts form uses the daytime validation suite and requires Docker. If Docker runs in Ubuntu on Windows, launch the dashboard there with `wsl -d Ubuntu --exec make dashboard`.
+
+The page polls the run directory every 1.5 seconds. Select a run in the history to inspect each decision, agent state, test result, error, conflict, retry and token count. Expand failed checks for output or A2A exchanges for message IDs. **Branches** shows Git revisions and **Patch** displays the merged diff.
+
+The server listens on the local loopback address. It accepts one offline submission at a time for the two built-in examples. For AI or other Java projects, use the CLI and watch the same directory in the dashboard. To choose a different port or directory, run `python -m branchcrew dashboard --port 8890 --runs-dir .branchcrew/runs`. Stop the server with Ctrl+C.
 
 ### How the manager selects specialists
 

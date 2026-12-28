@@ -4,7 +4,7 @@ else
 PYTHON ?= python3
 endif
 
-.PHONY: help test demo reproduce ai isolated coverage overnight
+.PHONY: help test demo reproduce ai isolated coverage overnight dashboard
 help:
 	@echo make reproduce  - show the Java bug without changing the example
 	@echo make demo       - repair the bug offline using test-guided search
@@ -13,8 +13,9 @@ help:
 	@echo make coverage   - add a shift-duration test without a developer
 	@echo make overnight  - use Codex and Docker to repair an overnight shift
 	@echo make test       - run the offline test suite
+	@echo make dashboard  - open the local run server on port 8765
 
-reproduce demo ai:
+reproduce demo ai dashboard:
 	$(PYTHON) -m branchcrew $@
 
 isolated:

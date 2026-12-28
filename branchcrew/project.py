@@ -4,7 +4,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .parcel import EXAMPLE, HELD_OUT, PUBLIC, SOURCE, Edit
+from .manager import intent
+from .parcel import EXAMPLE, HELD_OUT, PUBLIC, SOURCE, Case, Edit
 from .runner import JAVA_NAME
 
 REGRESSION = Path("test/RegressionTest.java")
@@ -44,6 +45,21 @@ class Project:
 
 
 PARCEL = Project(EXAMPLE, (SOURCE,), (PUBLIC,), HELD_OUT)
+
+
+def validate_ticket(ticket, project, mode):
+    if not isinstance(ticket, dict) or any(
+        not isinstance(ticket.get(field), str) or not ticket[field].strip()
+        for field in ("id", "title", "description")
+    ):
+        raise ValueError("A ticket needs an id, title and description")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", ticket["id"]):
+        raise ValueError("Use a lowercase ticket id with letters, digits or hyphens")
+    intent(ticket)
+    if project is PARCEL:
+        Case.parse(ticket.get("example"))
+    elif mode != "ai" or "example" in ticket:
+        java_regression(ticket.get("example"))
 
 
 def source_edit(files, patch):

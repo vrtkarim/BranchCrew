@@ -32,10 +32,16 @@ The local Parcel runner accepts numeric decisions and comparison edits. Keep loc
 
 Imported projects use a flat Java 17 layout and static integer methods for regression examples. A proposal can change one unique snippet in one production file. Test and compiler feedback can trigger two retries. See the [run instructions](README.md#try-a-different-java-project).
 
+## Third milestone — dynamic teams, A2A and live monitoring
+
+**Implemented locally.** The manager infers ticket intent, uses test results to assign specialists and requests a read-only review for model edits, sensitive tickets or retries. Every decision and exchange is recorded in a live run report. A conflicting request can stop for clarification.
+
+The manager discovers local specialists through A2A agent cards and exchanges synchronous JSON-RPC messages. The [dashboard](README.md#run-dashboard) displays run history, status, agent assignments, messages, checks, branches, conflicts, usage and patches. It can submit offline tickets for the bundled examples.
+
 ## Next milestones
 
 1. **Broader projects and isolation.** Evaluate live model repairs on unseen projects. Extend isolation to whole agent processes and support package layouts, dependencies, richer tests and multi-file changes.
-2. **Coordination.** Expose roles through A2A. Route Git, build and log operations through narrowly scoped tools. Persist task state and support bounded retries, reassignment and requests for clarification.
+2. **Coordination.** Extend local A2A exchanges to independently deployed services. Add resumable tasks, reassignment after worker failure and a way to answer clarification requests.
 3. **Resilience.** Extend the conflict, regression, model failure and held-out rejection tests to parallel tickets, dependency changes, flaky tests and ambiguous requests. Preserve the last passing revision and record what needs human review.
-4. **Deployment.** Package the services and CI runner with Docker Compose. Show the current ticket, agent state, branches, tests, conflicts, errors, usage and outcome on a live dashboard.
+4. **Deployment.** Package the dashboard, agent services and CI runner with Docker Compose. Add authentication before exposing the dashboard beyond loopback.
 5. **Evaluation.** Run a single coding agent, a fixed team and a dynamically selected team on identical snapshots and unseen tickets with comparable token budgets. Measure solve rate, public and held-out pass rates, regressions, retries, time, tokens or cost, and human intervention. Report the offline search separately.
