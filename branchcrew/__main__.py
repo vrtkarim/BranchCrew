@@ -26,13 +26,14 @@ def main():
     parser.add_argument("mode", choices=("demo", "reproduce", "ai"))
     parser.add_argument("--ticket", type=Path, default=ROOT / "tickets/parcel-1.json")
     parser.add_argument("--runs-dir", type=Path, default=ROOT / ".branchcrew/runs")
+    parser.add_argument("--runner", choices=("local", "docker"), default="local")
     args = parser.parse_args()
     try:
         ticket = read_ticket(args.ticket)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"Manager: {ticket['id']} | {ticket['title']} ({args.mode})", flush=True)
-    workflow = Workflow(ticket, args.mode, args.runs_dir)
+    workflow = Workflow(ticket, args.mode, args.runs_dir, args.runner)
     report = workflow.run()
     print(f"Outcome: {report['status']}")
     if report["status"] == "failed":

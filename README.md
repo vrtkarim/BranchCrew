@@ -18,10 +18,25 @@ make test
 | --- | --- |
 | `make reproduce` | Run the public tests and reproduce the customer's report. An initial regression failure is expected. Stop before developing a fix. |
 | `make demo` | Try comparison edits locally until one passes the tests, then verify the merge. This offline baseline makes no model calls. |
+| `make isolated` | Run the same search with the Java compiler and tests inside Docker. |
 | `make ai` | Use Codex to generate another regression case and choose the edit. This requires a signed-in Codex CLI and uses your model quota. |
 | `make test` | Run the offline suite, including real Java builds, Git merges, rejected repairs and model failure handling. |
 
 On Windows, Make uses `python`. On other platforms it uses `python3`. Override the executable with `make demo PYTHON=python3` if needed.
+
+### Isolate Java execution
+
+Use Docker with Linux containers. Pull the image once on the same engine that runs BranchCrew. The runner uses the image's JDK directly and downloads no build dependencies.
+
+```sh
+docker pull maven:3.9.11-eclipse-temurin-17
+make isolated
+python -m branchcrew reproduce --runner docker
+```
+
+Each suite gets a new non-root container with one CPU, 512 MiB of memory, a read-only root filesystem, temporary build storage and no external network. The coordinator sends Java inputs over stdin. It keeps Git, the model client, credentials and repository history outside the container. Docker failures stop the run. The default local runner is for the trusted Parcel demo only.
+
+Set `BRANCHCREW_TEST_DOCKER=1` when running `make test` to include the live isolation check.
 
 ### Run with AI
 
@@ -52,4 +67,4 @@ To try another case for the same calculator, copy the ticket JSON, change the de
 
 ## Current scope
 
-This prototype supports the trusted Parcel example and changes the inclusivity of a single comparison. The manager and integration steps are deterministic. Local Git worktrees separate file changes and share the host operating system. The Java code runs on that host. Container isolation, general patches for unseen issues, A2A communication, a dashboard and comparative experiments are [planned](PLAN.md#next-milestones).
+This prototype supports the Parcel example and changes the inclusivity of a single comparison. The manager and integration steps are deterministic. Local Git worktrees separate file changes. Use `--runner docker` to isolate Java execution. General patches for unseen issues, A2A communication, a dashboard and comparative experiments are [planned](PLAN.md#next-milestones).

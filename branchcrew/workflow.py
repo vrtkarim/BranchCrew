@@ -9,20 +9,22 @@ from pathlib import Path
 from . import repository
 from .model import Codex
 from .parcel import (
-    HELD_OUT, PUBLIC, REGRESSION, SOURCE, Case, comparison_edits, java_checks, write_regression,
+    HELD_OUT, PUBLIC, REGRESSION, SOURCE, Case, comparison_edits, regression_source,
 )
+from .runner import java_checks
 
 
 class Workflow:
-    def __init__(self, ticket, mode, runs):
+    def __init__(self, ticket, mode, runs, runner="local"):
         runs.mkdir(parents=True, exist_ok=True)
         self.directory = Path(tempfile.mkdtemp(prefix=ticket["id"] + "-", dir=runs)).resolve()
         self.repo = self.directory / "repo"
         self.ticket = ticket
         self.mode = mode
+        self.runner = runner
         self.model = Codex() if mode == "ai" else None
         self.report = {
-            "ticket": ticket, "mode": mode, "agents": {}, "branches": {},
+            "ticket": ticket, "mode": mode, "runner": runner, "agents": {}, "branches": {},
             "checks": [], "attempts": 0, "status": "running",
             "token_usage": self.model.usage if self.model else {},
         }
@@ -35,22 +37,25 @@ class Workflow:
         self.report["branches"][role] = branch
         return directory
 
+    def check(self, directory, suites, phase, proposal=None):
+        return java_checks(self.runner, [directory / SOURCE], suites, phase,
+                           self.report["checks"], proposal)
+
     def test(self):
         directory = self.start_agent("testing")
-        checks = self.report["checks"]
-        if java_checks(directory, [directory / PUBLIC], "baseline", checks):
+        if self.check(directory, [directory / PUBLIC], "baseline"):
             raise RuntimeError("Public tests already fail on the original revision")
         regression = directory / REGRESSION
         cases = [Case.parse(self.ticket["example"])]
-        write_regression(regression, cases)
-        failure = java_checks(directory, [directory / PUBLIC, regression], "reproduction", checks)
+        failure = self.check(directory, [directory / PUBLIC, regression], "reproduction",
+                             {regression: regression_source(cases)})
         if failure:
             self.report["failure"] = failure
             print("  " + failure.splitlines()[0], flush=True)
             if self.model:
                 print("  Requesting an additional regression case from Codex", flush=True)
                 cases.append(self.model.test_case(self.ticket))
-                write_regression(regression, cases)
+            regression.write_bytes(regression_source(cases))
             repository.commit(directory, REGRESSION, "Reproduce the reported delivery charge")
         self.report["agents"]["testing"] = "completed"
         return regression if failure else None
@@ -67,14 +72,14 @@ class Workflow:
         for edit in edits:
             self.report["attempts"] += 1
             print(f"  Trying {edit.description}", flush=True)
-            source.write_text(edit.source, encoding="utf-8", newline="\n")
+            proposal = {source: edit.source.encode("utf-8")}
             phase = f"attempt-{self.report['attempts']}"
-            if not java_checks(directory, [directory / PUBLIC, regression], phase, self.report["checks"]):
+            if not self.check(directory, [directory / PUBLIC, regression], phase, proposal):
+                source.write_bytes(proposal[source])
                 repository.commit(directory, SOURCE, "Correct the delivery fee boundary")
                 self.report["edit"] = edit.description
                 self.report["agents"]["developer"] = "completed"
                 return
-        source.write_text(original, encoding="utf-8", newline="\n")
         raise RuntimeError("The attempted edits failed the public or regression tests")
 
     def integrate(self):
@@ -83,7 +88,7 @@ class Workflow:
         for role in ("testing", "developer"):
             repository.git(directory, "merge", "--no-ff", "--no-edit", branches[role])
         suites = [directory / PUBLIC, directory / REGRESSION, HELD_OUT]
-        failure = java_checks(directory, suites, "validation", self.report["checks"])
+        failure = self.check(directory, suites, "validation")
         if failure:
             raise RuntimeError("Integration rejected: " + failure)
         patch = repository.git(directory, "diff", self.report["base_commit"], "HEAD")
