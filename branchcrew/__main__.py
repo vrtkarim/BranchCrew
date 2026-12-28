@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+from .manager import intent
 from .parcel import ROOT, Case
 from .project import PARCEL, Project, java_regression
 from .workflow import Workflow
@@ -18,8 +19,7 @@ def read_ticket(path, project=PARCEL, mode="demo"):
         raise ValueError("A ticket needs an id, title and description")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", ticket["id"]):
         raise ValueError("Use a lowercase ticket id with letters, digits or hyphens")
-    if ticket.get("kind", "bug") not in ("bug", "coverage"):
-        raise ValueError("Use ticket kind bug or coverage")
+    intent(ticket)
     if project is PARCEL:
         Case.parse(ticket.get("example"))
     elif mode != "ai" or "example" in ticket:
@@ -50,6 +50,9 @@ def main():
     if report["status"] == "failed":
         print(report["error"], file=sys.stderr)
         return 1
+    if report["status"] == "needs_input":
+        print(report["decisions"][-1]["reason"], file=sys.stderr)
+        return 2
     if report["status"] in ("fixed", "covered"):
         print(f"Validated checkout: {workflow.repo}")
         print(f"Patch: {workflow.directory / 'fix.patch'}")

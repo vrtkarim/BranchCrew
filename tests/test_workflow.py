@@ -53,6 +53,9 @@ class WorkflowTests(unittest.TestCase):
         report = self.run_ticket()
         self.assertEqual(report["status"], "fixed")
         self.assertEqual(report["mode"], "demo")
+        self.assertTrue(report["review"]["passed"])
+        self.assertEqual([d["role"] for d in report["decisions"]],
+                         ["testing", "developer", "reviewer", "integration", None])
         self.assertEqual(seed.read_bytes(), original)
         base = report["base_commit"]
         for role, changed in (("testing", REGRESSION), ("developer", SOURCE)):

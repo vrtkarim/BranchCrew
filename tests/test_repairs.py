@@ -112,7 +112,7 @@ class RepairTests(unittest.TestCase):
             code = source.read_text(encoding="utf-8")
             source.write_text(code.replace(FIX["before"], "end - start"), encoding="utf-8")
             commit(checkout, SOURCE, "Concurrent change to duration")
-            develop(regression)
+            return develop(regression)
 
         with patch.object(workflow, "develop", side_effect=introduce_overlap), \
              patch.object(workflow.model, "ask", side_effect=[CASE, FIX]), \

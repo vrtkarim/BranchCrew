@@ -4,10 +4,13 @@ import json
 import subprocess
 import tempfile
 import time
+from dataclasses import asdict
+from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 
 from . import repository
+from .manager import decide, intent
 from .model import Codex
 from .parcel import Case, comparison_edits, regression_source
 from .project import PARCEL, REGRESSION, java_regression, source_edit
@@ -17,7 +20,8 @@ from .runner import BuildError, java_checks
 class Workflow:
     def __init__(self, ticket, mode, runs, runner=None, project=PARCEL):
         self.project = project
-        self.coverage = ticket.get("kind") == "coverage"
+        self.kind = intent(ticket)
+        self.coverage = self.kind == "coverage"
         self.runner = runner or ("local" if project is PARCEL else "docker")
         if project is not PARCEL and self.runner != "docker":
             raise ValueError("External projects require the Docker runner")
@@ -29,10 +33,17 @@ class Workflow:
         self.model = Codex() if mode == "ai" else None
         self.report = {
             "ticket": ticket, "mode": mode, "runner": self.runner, "agents": {}, "branches": {},
+            "kind": self.kind, "decisions": [], "run_id": self.directory.name,
             "checks": [], "attempts": 0, "retries": 0, "rejections": [], "status": "running",
             "conflicts": [], "needs_review": False,
             "token_usage": self.model.usage if self.model else {},
         }
+
+    def publish(self):
+        self.report["seconds"] = round(time.monotonic() - self.started, 3)
+        temporary = self.directory / "report.tmp"
+        temporary.write_text(json.dumps(self.report, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(self.directory / "report.json")
 
     def start_agent(self, role):
         branch = f"{self.ticket['id']}/{role}"
@@ -40,13 +51,18 @@ class Workflow:
         self.report["agents"][role] = "running"
         directory = repository.worktree(self.repo, branch, role)
         self.report["branches"][role] = branch
+        self.publish()
         return directory
 
     def check(self, directory, phase, extra=(), proposal=None):
         sources = [directory / path for path in self.project.sources]
         suites = [directory / path for path in self.project.public] + list(extra)
-        return java_checks(self.runner, sources, suites, phase,
-                           self.report["checks"], proposal)
+        self.report["phase"] = phase
+        self.publish()
+        failure = java_checks(self.runner, sources, suites, phase,
+                              self.report["checks"], proposal)
+        self.publish()
+        return failure
 
     def model_files(self, directory):
         return {path.as_posix(): (directory / path).read_text(encoding="utf-8")
@@ -76,15 +92,15 @@ class Workflow:
                 self.report["needs_review"] = True
                 raise RuntimeError("Coverage request contradicts current behavior: " + failure)
             print("  " + failure.splitlines()[0], flush=True)
-            if self.model and self.project is PARCEL:
+            if self.model and self.project is PARCEL and self.kind != "verify":
                 print("  Requesting an additional regression case from Codex", flush=True)
                 cases.append(self.model.test_case(self.ticket))
                 content = regression_source(cases)
-        if failure or self.coverage:
+        if (failure and self.kind != "verify") or self.coverage:
             regression.write_bytes(content)
             repository.commit(directory, REGRESSION, "Add the ticket's regression test")
         self.report["agents"]["testing"] = "completed"
-        return regression if failure or self.coverage else None
+        return {"outcome": "reproduced" if failure else "passed"}
 
     def candidates(self, directory, regression):
         if self.model and self.project is not PARCEL:
@@ -128,9 +144,21 @@ class Workflow:
             repository.commit(directory, path, "Fix the reproduced regression")
             self.report["edit"] = f"{path.as_posix()} / {edit.description}"
             self.report["agents"]["developer"] = "completed"
-            return
+            return {"outcome": "repaired", "retries": self.report["retries"],
+                    "source": path.as_posix()}
         self.report["needs_review"] = True
         raise RuntimeError("The attempted edits failed the public or regression tests")
+
+    def review(self, source):
+        base = self.report["base_commit"]
+        branch = self.report["branches"]["developer"]
+        changed = repository.git(self.repo, "diff", "--name-only", base, branch).splitlines()
+        if changed != [source] or source not in {p.as_posix() for p in self.project.sources}:
+            raise RuntimeError("Developer branch exceeds the allowed production change")
+        repository.git(self.repo, "-c", "core.whitespace=cr-at-eol", "diff", "--check",
+                       base, branch)
+        self.report["review"] = {"source": source, "branch": branch, "passed": True}
+        return {"outcome": "approved"}
 
     def merge_branch(self, directory, branch):
         try:
@@ -162,33 +190,54 @@ class Workflow:
         self.report["final_commit"] = repository.git(self.repo, "rev-parse", "HEAD").strip()
         (self.directory / "fix.patch").write_bytes(patch)
         self.report["agents"]["integration"] = "completed"
+        return {"outcome": "integrated", "commit": self.report["final_commit"]}
+
+    def execute(self, role, previous):
+        if role == "testing":
+            return self.test()
+        if role == "developer":
+            return self.develop(self.directory / "testing" / REGRESSION)
+        if role == "reviewer":
+            return self.review(previous["source"])
+        if role == "integration":
+            return self.integrate()
+        raise ValueError(f"Unknown specialist: {role}")
 
     def run(self):
-        start = time.monotonic()
+        self.started = time.monotonic()
+        self.report["started_at"] = datetime.now(timezone.utc).isoformat()
         agents = self.report["agents"]
         agents["manager"] = "running"
         try:
-            self.report["base_commit"] = repository.seed(self.repo, self.project)
-            regression = self.test()
-            if not regression:
-                self.report["status"] = "not_reproduced"
-            elif self.mode == "reproduce":
-                self.report["status"] = "verified" if self.coverage else "reproduced"
-            else:
-                if not self.coverage:
-                    self.develop(regression)
-                self.integrate()
-                self.report["status"] = "covered" if self.coverage else "fixed"
+            previous = None
+            while True:
+                decision = decide(self.ticket, self.mode, self.kind, previous)
+                self.report["decisions"].append(asdict(decision))
+                role = decision.role
+                if role is None:
+                    self.report["status"] = decision.outcome
+                    self.report["needs_review"] = decision.outcome == "needs_input"
+                    break
+                if role in agents:
+                    raise RuntimeError(f"Unexpected repeated assignment to {role}")
+                agents[role] = "running"
+                self.report["phase"] = role
+                self.publish()
+                if previous is None:
+                    self.report["base_commit"] = repository.seed(self.repo, self.project)
+                previous = self.execute(role, previous)
+                agents[role] = "completed"
             agents["manager"] = "completed"
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
             self.report["status"] = "failed"
             self.report["error"] = str(error)
+            self.report["needs_review"] = True
             for role in agents:
                 if agents[role] == "running":
                     agents[role] = "failed"
         finally:
-            self.report["seconds"] = round(time.monotonic() - start, 3)
+            self.report["phase"] = self.report["status"]
+            self.publish()
             path = self.directory / "report.json"
-            path.write_text(json.dumps(self.report, indent=2) + "\n", encoding="utf-8")
             print(f"Report: {path}")
         return self.report

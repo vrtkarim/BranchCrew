@@ -26,6 +26,21 @@ make test
 
 On Windows, Make uses `python`. On other platforms it uses `python3`. Override the executable with `make demo PYTHON=python3` if needed.
 
+### How the manager selects specialists
+
+The manager uses deterministic rules. Set `kind` to `bug`, `coverage` or `verify` to choose an intent explicitly. With `auto` or no kind, it checks the title and description for verification and test requests. Other tickets default to bug investigation. Conflicting test-only and repair instructions can result in `needs_input` before Git or model work begins.
+
+| Evidence | Next action |
+| --- | --- |
+| Verification request | Run testing only and report whether the example passed or failed. |
+| Passing coverage example | Integrate the test without a developer. |
+| Passing bug example | Stop without a repair. |
+| Reproduced bug | Assign development unless running in reproduction mode. |
+| Model-assisted edit, retry or sensitive ticket | A read-only reviewer checks the developer diff for scope, whitespace and conflict markers. |
+| Accepted change | Integration validates the merged branches with independent tests. |
+
+Each run updates `report.json` as it progresses. The `decisions` list explains each assignment and the final outcome.
+
 ### Isolate Java execution
 
 Use Docker with Linux containers. Pull the image once on the same engine that runs BranchCrew. The runner uses the image's JDK directly and downloads no build dependencies.
