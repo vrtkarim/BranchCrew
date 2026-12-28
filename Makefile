@@ -4,12 +4,13 @@ else
 PYTHON ?= python3
 endif
 
-.PHONY: help test demo reproduce ai isolated
+.PHONY: help test demo reproduce ai isolated coverage
 help:
 	@echo make reproduce  - show the Java bug without changing the example
 	@echo make demo       - repair the bug offline using test-guided search
 	@echo make ai         - repair with model-assisted testing and development
 	@echo make isolated   - run the offline repair in Docker
+	@echo make coverage   - add a shift-duration test without a developer
 	@echo make test       - run the offline test suite
 
 reproduce demo ai:
@@ -17,6 +18,9 @@ reproduce demo ai:
 
 isolated:
 	$(PYTHON) -m branchcrew demo --runner docker
+
+coverage:
+	$(PYTHON) -m branchcrew demo --project examples/shifts --ticket tickets/shifts-coverage.json --held-out evaluation/shifts/DaytimeTest.java
 
 test:
 	$(PYTHON) -m unittest discover -s tests -b -v

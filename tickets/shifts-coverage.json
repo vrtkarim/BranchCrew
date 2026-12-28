@@ -1,0 +1,7 @@
+{
+  "id": "shifts-coverage",
+  "kind": "coverage",
+  "title": "Cover a shift with identical start and end times",
+  "description": "A shift starting and ending at noon must record zero minutes. Add a regression test without changing production behavior.",
+  "example": {"method": "ShiftMinutes.between", "args": [720, 720], "expected": 0}
+}

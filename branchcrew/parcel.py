@@ -8,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/parcel"
 SOURCE = Path("src/ShippingQuote.java")
 PUBLIC = Path("test/ShippingQuoteTest.java")
-REGRESSION = Path("test/RegressionTest.java")
 HELD_OUT = ROOT / "evaluation/parcel/HeldOutTest.java"
 
 

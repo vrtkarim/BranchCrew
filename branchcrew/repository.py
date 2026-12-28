@@ -4,8 +4,6 @@ import os
 import shutil
 import subprocess
 
-from .parcel import EXAMPLE, PUBLIC, SOURCE
-
 
 def git(repo, *args):
     # A command invoked from a Git hook must not inherit its index or working tree.
@@ -22,18 +20,19 @@ def git(repo, *args):
     return result.stdout
 
 
-def seed(repo):
+def seed(repo, project):
     repo.mkdir()
     git(repo, "init", "-b", "main")
     git(repo, "config", "core.autocrlf", "false")
     git(repo, "config", "commit.gpgSign", "false")
     git(repo, "config", "user.name", "BranchCrew")
     git(repo, "config", "user.email", "branchcrew@example.invalid")
-    for path in (SOURCE, PUBLIC):
-        (repo / path).parent.mkdir()
-        shutil.copyfile(EXAMPLE / path, repo / path)
-    git(repo, "add", "--", SOURCE, PUBLIC)
-    git(repo, "commit", "-m", "Import Parcel before the reported fix")
+    inputs = project.sources + project.public
+    for path in inputs:
+        (repo / path).parent.mkdir(exist_ok=True)
+        shutil.copyfile(project.root / path, repo / path)
+    git(repo, "add", "--", *inputs)
+    git(repo, "commit", "-m", "Import Java snapshot before the ticket")
     return git(repo, "rev-parse", "HEAD").strip()
 
 
